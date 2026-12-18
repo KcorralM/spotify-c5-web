@@ -27,7 +27,7 @@
  <b>Paso B — RESPALDAR primero</b> (guarda el firmware actual, el reloj).<br>
  Tamano: <select id="size">
    <option value="4">4 MB</option><option value="8">8 MB</option>
-   <option value="16" selected>16 MB</option><option value="33554432">32 MB (lento)</option>
+   <option value="16">16 MB</option><option value="32" selected>32 MB (completo)</option>
  </select>
  <button class="y" onclick="backup()">Descargar respaldo</button><br>
  <small>Se baja un archivo backup.bin a tu carpeta Descargas. Guardalo bien.</small>
@@ -43,7 +43,7 @@
 <div id="log"></div>
 
 <script type="module">
-import { ESPLoader, Transport } from "https://unpkg.com/esptool-js@0.4.5/bundle.js";
+import { ESPLoader, Transport } from "https://unpkg.com/esptool-js@0.7.1/bundle.js";
 const logEl = document.getElementById('log');
 const log = (m)=>{logEl.textContent += m + "\n"; logEl.scrollTop = logEl.scrollHeight;};
 const term = { clean(){}, write(d){logEl.textContent += d; logEl.scrollTop=logEl.scrollHeight;}, writeLine(d){log(d);} };
@@ -64,9 +64,11 @@ window.backup = async ()=>{
   if(!esp){ alert("Conecta primero"); return; }
   try{
     const sel = document.getElementById('size').value;
-    const size = sel.length>3 ? parseInt(sel) : parseInt(sel)*1024*1024;
+    const size = parseInt(sel)*1024*1024;
     log("Leyendo "+(size/1048576)+" MB ... (tarda unos minutos)");
-    const data = await esp.readFlash(0, size, (p,t)=>{ if(p% (256*1024) < 4096) log("  "+Math.round(p/t*100)+"%"); });
+    let last = -5;
+    const data = await esp.readFlash(0, size, (pkt,done,total)=>{ const pc=Math.floor(done/total*100); if(pc>=last+5){ last=pc; log("  "+pc+"%"); } });
+    if(data.length !== size) throw new Error("respaldo incompleto: "+data.length+" de "+size+" bytes");
     const blob = new Blob([data], {type:"application/octet-stream"});
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download="backup.bin"; a.click();
     log("Respaldo listo: backup.bin");
@@ -79,11 +81,12 @@ window.flash = async ()=>{
   if(!f){ alert("Elige factory.bin"); return; }
   try{
     const buf = await f.arrayBuffer();
-    let bin=""; const u8=new Uint8Array(buf);
-    for(let i=0;i<u8.length;i++) bin += String.fromCharCode(u8[i]);
+    const u8=new Uint8Array(buf);
+    // El bootloader del ESP32-C5 va en 0x2000 y empieza con 0xE9
+    if(u8[0x2000]!==0xE9 || u8[0x10000]!==0xE9){ log("Este archivo no es un factory.bin valido para la C5. No se grabo nada."); return; }
     log("Grabando "+u8.length+" bytes en 0x0 ...");
     await esp.writeFlash({
-      fileArray:[{ data: bin, address: 0 }],
+      fileArray:[{ data: u8, address: 0 }],
       flashSize:"keep", flashMode:"keep", flashFreq:"keep",
       eraseAll:false, compress:true,
       reportProgress:(i,w,t)=>{ if(w%(128*1024)<4096) log("  "+Math.round(w/t*100)+"%"); }
