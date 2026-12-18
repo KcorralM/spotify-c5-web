@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spotify - obtener refresh token</title>
+<style>
+ body{font-family:system-ui,Arial,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;color:#111}
+ h1{font-size:20px} input{width:100%;padding:8px;font-size:14px;box-sizing:border-box}
+ button{background:#1db954;color:#fff;border:0;border-radius:20px;padding:10px 20px;font-size:15px;cursor:pointer;margin-top:10px}
+ code,textarea{font-family:ui-monospace,Consolas,monospace}
+ textarea{width:100%;height:90px;margin-top:8px;padding:8px} .box{background:#f4f4f4;border-radius:8px;padding:12px;margin:14px 0}
+ .url{font-size:12px;word-break:break-all;color:#555}
+</style>
+</head>
+<body>
+<h1>Enlazar tu cuenta de Spotify (una sola vez)</h1>
+
+<div class="box">
+ <b>1.</b> Esta pagina debe abrirse desde la MISMA URL que registraste en Spotify
+ como <i>Redirect URI</i>. URL actual:<br>
+ <span class="url" id="here"></span>
+</div>
+
+<div class="box">
+ <b>2.</b> Pega tu <b>Client ID</b> (del panel developer.spotify.com):<br>
+ <input id="cid" placeholder="Client ID">
+ <button onclick="login()">Conectar con Spotify</button>
+</div>
+
+<div class="box">
+ <b>3.</b> Tu <b>Refresh Token</b> aparecera aqui. Copialo a <code>config.h</code>:
+ <textarea id="out" readonly placeholder="(aparece despues de autorizar)"></textarea>
+</div>
+
+<script>
+const SCOPES = "user-read-currently-playing user-read-playback-state";
+document.getElementById('here').textContent = location.origin + location.pathname;
+const redirectUri = location.origin + location.pathname;
+
+function b64url(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+async function sha256(s){return await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));}
+
+async function login(){
+  const cid = document.getElementById('cid').value.trim();
+  if(!cid){alert('Pon el Client ID');return;}
+  localStorage.setItem('cid', cid);
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(64)));
+  localStorage.setItem('verifier', verifier);
+  const challenge = b64url(await sha256(verifier));
+  const p = new URLSearchParams({
+    client_id: cid, response_type:'code', redirect_uri: redirectUri,
+    code_challenge_method:'S256', code_challenge: challenge, scope: SCOPES
+  });
+  location.href = 'https://accounts.spotify.com/authorize?' + p.toString();
+}
+
+async function exchange(code){
+  const cid = localStorage.getItem('cid');
+  const verifier = localStorage.getItem('verifier');
+  const body = new URLSearchParams({
+    client_id: cid, grant_type:'authorization_code', code,
+    redirect_uri: redirectUri, code_verifier: verifier
+  });
+  const r = await fetch('https://accounts.spotify.com/api/token',{
+    method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body
+  });
+  const j = await r.json();
+  if(j.refresh_token){
+    document.getElementById('out').value = j.refresh_token;
+  }else{
+    document.getElementById('out').value = 'ERROR: ' + JSON.stringify(j);
+  }
+  history.replaceState({}, '', redirectUri); // limpia el ?code de la URL
+}
+
+const code = new URLSearchParams(location.search).get('code');
+if(code){ exchange(code); }
+</script>
+</body>
+</html>
