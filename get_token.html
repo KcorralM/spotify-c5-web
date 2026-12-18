@@ -34,7 +34,8 @@
 </div>
 
 <script>
-const SCOPES = "user-read-currently-playing user-read-playback-state";
+const SCOPES = "user-read-currently-playing user-read-playback-state user-modify-playback-state";
+document.getElementById('cid').value = localStorage.getItem('cid') || '';
 document.getElementById('here').textContent = location.origin + location.pathname;
 const redirectUri = location.origin + location.pathname;
 
