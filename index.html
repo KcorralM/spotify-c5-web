@@ -35,9 +35,9 @@
 
 <div class="box">
  <b>Paso C — GRABAR el nuevo firmware</b><br>
- Elige el archivo <code>factory.bin</code> que bajaste de GitHub:
+ Elige <code>actualizacion.bin</code> (conserva lo guardado en la placa) o <code>factory.bin</code> (primera vez, borra lo guardado):
  <input type="file" id="file" accept=".bin"><br>
- <button class="g" onclick="flash()">Grabar factory.bin</button>
+ <button class="g" onclick="flash()">Grabar archivo</button>
 </div>
 
 <div id="log"></div>
@@ -82,11 +82,15 @@ window.flash = async ()=>{
   try{
     const buf = await f.arrayBuffer();
     const u8=new Uint8Array(buf);
-    // El bootloader del ESP32-C5 va en 0x2000 y empieza con 0xE9
-    if(u8[0x2000]!==0xE9 || u8[0x10000]!==0xE9){ log("Este archivo no es un factory.bin valido para la C5. No se grabo nada."); return; }
-    log("Grabando "+u8.length+" bytes en 0x0 ...");
+    // App: imagen 0xE9 para chip 23 (C5) con descriptor 0xABCD5432 en el byte 32
+    const esApp = u8[0]===0xE9 && u8[12]===23 && u8[32]===0x32 && u8[33]===0x54 && u8[34]===0xCD && u8[35]===0xAB;
+    // Factory: bootloader en 0x2000 y app en 0x10000. Se exige relleno al inicio para no confundirlo con un respaldo ajeno
+    const esFactory = u8[0]===0xFF && u8[0x2000]===0xE9 && u8[0x10000]===0xE9;
+    if(!esApp && !esFactory){ log("Este archivo no es valido para la C5. No se grabo nada."); return; }
+    const address = esApp ? 0x10000 : 0;
+    log("Grabando "+u8.length+" bytes en 0x"+address.toString(16)+" ...");
     await esp.writeFlash({
-      fileArray:[{ data: u8, address: 0 }],
+      fileArray:[{ data: u8, address }],
       flashSize:"keep", flashMode:"keep", flashFreq:"keep",
       eraseAll:false, compress:true,
       reportProgress:(i,w,t)=>{ if(w%(128*1024)<4096) log("  "+Math.round(w/t*100)+"%"); }
