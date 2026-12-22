@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EUCLID-8 — Editor</title>
+<style>
+ :root{
+  --bg:#050505; --surface:#0d0d0d; --raised:#151515; --line:#232323; --line2:#2e2e2e;
+  --text:#f4f4f4; --mid:#a3a3a3; --low:#6b6b6b; --faint:#3a3a3a;
+  --r:14px;
+ }
+ *{box-sizing:border-box}
+ html,body{margin:0;background:var(--bg);color:var(--text)}
+ body{font:13px/1.45 "Inter","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+ .mono{font-family:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;font-variant-numeric:tabular-nums}
+ .cap{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--low);font-weight:600}
+
+ /* ---------- Header ---------- */
+ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:18px;padding:0 28px;height:64px;
+        background:rgba(5,5,5,.86);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+ .brand{display:flex;align-items:baseline;gap:10px}
+ .logo{font-weight:800;font-size:17px;letter-spacing:.18em}
+ .logo i{font-style:normal;color:var(--low)}
+ .sub{color:var(--low);font-size:12px;letter-spacing:.04em}
+ .status{display:flex;align-items:center;gap:8px;color:var(--mid);font-size:12px;padding:6px 12px;border:1px solid var(--line);border-radius:999px}
+ .led{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+ .led.on{background:#fff;box-shadow:0 0 10px rgba(255,255,255,.65)}
+ .grow{flex:1}
+ .meter{display:flex;align-items:center;gap:8px}
+ .meter .bar{width:64px;height:3px;background:var(--line2);border-radius:2px;overflow:hidden}
+ .meter .bar span{display:block;height:100%;width:0;background:var(--text);transition:width .3s}
+
+ button{font:inherit;color:var(--text);background:transparent;border:1px solid var(--line2);border-radius:10px;padding:8px 14px;cursor:pointer;
+        transition:background .15s,border-color .15s,color .15s;letter-spacing:.02em}
+ button:hover{border-color:#4a4a4a;background:var(--raised)}
+ button.primary{background:var(--text);color:#000;border-color:var(--text);font-weight:600}
+ button.primary:hover{background:#d9d9d9}
+ button.small{padding:5px 10px;font-size:11px;border-radius:8px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--mid)}
+ button.active{background:var(--text);color:#000;border-color:var(--text)}
+ button:disabled{opacity:.35;pointer-events:none}
+
+ main{max-width:1320px;margin:0 auto;padding:24px 28px 60px}
+
+ /* ---------- Empty state ---------- */
+ .hero{min-height:calc(100vh - 160px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px}
+ .hero h2{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:0}
+ .hero p{color:var(--mid);max-width:520px;margin:0}
+ .steps{display:flex;gap:12px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+ .steps div{border:1px solid var(--line);border-radius:12px;padding:12px 16px;color:var(--mid);text-align:left;width:200px}
+ .steps b{display:block;color:var(--text);margin-bottom:2px}
+ .hero svg{opacity:.9}
+
+ /* ---------- Transport ---------- */
+ .transport{display:grid;grid-template-columns:auto repeat(3,minmax(160px,1fr)) auto;gap:28px;align-items:center;
+            background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 22px}
+ .play{width:52px;height:52px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--text);border-color:var(--text)}
+ .play:hover{background:#d9d9d9}
+ .play svg{fill:#000}
+ .field{display:flex;flex-direction:column;gap:8px;min-width:0}
+ .field .top{display:flex;justify-content:space-between;align-items:baseline}
+ .field .val{font-size:13px;color:var(--text)}
+ .big .val{font-size:22px;font-weight:600;letter-spacing:-.01em}
+
+ /* ---------- Sliders ---------- */
+ input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;background:transparent;margin:0;cursor:pointer;--p:50%}
+ input[type=range]::-webkit-slider-runnable-track{height:2px;border-radius:2px;background:linear-gradient(90deg,var(--text) var(--p),var(--line2) var(--p))}
+ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--text);margin-top:-5px;border:0;
+        box-shadow:0 0 0 4px rgba(255,255,255,0);transition:box-shadow .15s}
+ input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(255,255,255,.12)}
+ input[type=range]::-moz-range-track{height:2px;background:var(--line2)}
+ input[type=range]::-moz-range-progress{height:2px;background:var(--text)}
+ input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--text)}
+
+ /* ---------- Tracks ---------- */
+ .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(296px,1fr));gap:16px;margin-top:16px}
+ .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px;
+       transition:border-color .2s,opacity .2s}
+ .card:hover{border-color:var(--line2)}
+ .card.muted{opacity:.45}
+ .card .head{display:flex;align-items:center;gap:8px}
+ .num{color:var(--low);font-size:11px}
+ .name{font-weight:700;letter-spacing:.12em;font-size:13px;flex:1}
+ .ring{display:flex;justify-content:center;padding:2px 0}
+ .ring svg{overflow:visible}
+ .ring .dot{cursor:pointer;transition:r .1s}
+ .tabs{display:flex;gap:4px;border:1px solid var(--line);border-radius:10px;padding:3px}
+ .tabs button{flex:1;border:0;border-radius:7px;padding:6px 0;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:var(--low)}
+ .tabs button.sel{background:var(--raised);color:var(--text)}
+ .params{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 18px}
+ .params .field .val{font-size:12px;color:var(--mid)}
+ .foot{display:flex;justify-content:flex-end}
+
+ .tools{display:flex;align-items:center;gap:12px;margin-top:22px;color:var(--low);font-size:12px}
+ #log{white-space:pre-wrap;font:11.5px/1.5 "Cascadia Mono",Consolas,monospace;background:#000;color:var(--mid);border:1px solid var(--line);
+      padding:12px 14px;border-radius:12px;height:200px;overflow:auto;margin-top:12px}
+ .hidden{display:none !important}
+ dialog{background:var(--surface);color:var(--text);border:1px solid var(--line2);border-radius:18px;padding:0;width:min(460px,92vw)}
+ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+ .dlg{padding:22px 22px 18px;display:flex;flex-direction:column;gap:16px}
+ .dlg h3{margin:0;font-size:17px;font-weight:700}
+ .box{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+ .box .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+ .box .row span:first-child{color:var(--mid)}
+ .netrow{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)}
+ .netrow:first-child{border-top:0}
+ input[type=text],input[type=password]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font:inherit}
+ input[type=text]:focus,input[type=password]:focus{outline:none;border-color:#6b6b6b}
+ .hint{color:var(--low);font-size:12px}
+ @media (max-width:900px){ .transport{grid-template-columns:auto 1fr;gap:16px 20px} header{padding:10px 14px;height:auto;flex-wrap:wrap;gap:10px} .sub,.meter{display:none} main{padding:14px} .grid{grid-template-columns:1fr} .hero h2{font-size:26px} }
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><span class="logo">EUCLID<i>-8</i></span><span class="sub">Sound &amp; Pattern Editor</span></div>
+ <div class="status"><span class="led" id="led"></span><span id="status">Not connected</span></div>
+ <div class="grow"></div>
+ <div class="meter"><span class="cap">CPU</span><div class="bar"><span id="cpuBar"></span></div><span class="mono" id="cpu" style="color:var(--mid);width:42px">—</span></div>
+ <button id="bWifi">Wi-Fi</button>
+ <button id="bSave" disabled>Export preset</button>
+ <button id="bLoad" disabled>Import preset</button>
+ <button class="primary" id="bConnect">Connect device</button>
+ <input type="file" id="file" accept=".json" class="hidden">
+</header>
+<main>
+ <section class="hero" id="hero">
+  <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+   <circle cx="60" cy="60" r="46" fill="none" stroke="#232323" stroke-width="1.5"/>
+   <g id="heroDots"></g>
+  </svg>
+  <h2>Shape every hit.</h2>
+  <p>Design the eight voices of your EUCLID-8 and sculpt its rhythms from a full-size screen. Every change plays instantly on the device.</p>
+  <div class="steps">
+   <div><b>1 · Plug in</b>Connect the board over USB-C.</div>
+   <div><b>2 · Open drum app</b>The device must be running EUCLID-8, not Spotify.</div>
+   <div><b>3 · Connect</b>Press "Connect device" and pick the port.</div>
+  </div>
+  <p class="cap" id="heroNote" style="margin-top:8px">USB: Chrome or Edge on a computer, or Chrome on Android · Phone over Wi-Fi: tap the Wi-Fi icon on the device</p>
+ </section>
+
+ <section id="app" class="hidden">
+  <div class="transport">
+   <button class="play" id="bPlay" title="Play / Stop (space)"></button>
+   <div class="field big"><div class="top"><span class="cap">Tempo</span><span class="val mono" id="vBpm"></span></div><input type="range" id="bpm" min="40" max="240"></div>
+   <div class="field big"><div class="top"><span class="cap">Swing</span><span class="val mono" id="vSwing"></span></div><input type="range" id="swing" min="0" max="40"></div>
+   <div class="field big"><div class="top"><span class="cap">Master volume</span><span class="val mono" id="vVol"></span></div><input type="range" id="vol" min="0" max="100"></div>
+   <button id="bMute">Mute</button>
+  </div>
+  <div class="grid" id="tracks"></div>
+  <div class="tools">
+   <button class="small" id="bLog">Console</button>
+   <span>Click a step on a ring to flip it by hand · Space toggles play</span>
+  </div>
+  <div id="log" class="hidden"></div>
+ </section>
+</main>
+<dialog id="dWifi"><div class="dlg">
+ <div class="row" style="display:flex;justify-content:space-between;align-items:center"><h3>Wi-Fi</h3><button class="small" id="bWifiClose">Close</button></div>
+ <div class="box" id="wNow"><span class="hint">Connect the device first.</span></div>
+ <div class="box"><span class="cap">Saved networks</span><div id="wList"></div></div>
+ <div class="box">
+  <span class="cap">Add a network</span>
+  <input type="text" id="wSsid" placeholder="Network name (your home Wi-Fi or phone hotspot)" maxlength="32" autocomplete="off" autocapitalize="off">
+  <input type="password" id="wPass" placeholder="Password" maxlength="64" autocomplete="new-password">
+  <button class="primary" id="bWifiAdd">Save network</button>
+  <span class="hint">The device joins it in a few seconds. Open the address shown above from a phone on that same network and keep your internet. On iPhone: Settings → Personal Hotspot → Allow Others to Join.</span>
+ </div>
+</div></dialog>
+<script>
+"use strict";
+const $ = (id)=>document.getElementById(id);
+let port=null, writer=null, spec=null, song=null, step=0, dragging=null, xmit=null, nets=null;
+// Served by the device over Wi-Fi (http) -> talk HTTP; on GitHub Pages (https) -> USB cable
+const DEVICE = (location.protocol==="http:" && !["localhost","127.0.0.1"].includes(location.hostname)) || new URLSearchParams(location.search).has("device");
+const tab = Array(8).fill("rhythm");
+
+// Hero animation: a Euclidean 5/16 ring
+(function(){ const g=$("heroDots"); let h=""; for(let i=0;i<16;i++){ const a=-Math.PI/2+i*Math.PI/8, on=euclid(16,5,0,i);
+  h+=`<circle cx="${60+46*Math.cos(a)}" cy="${60+46*Math.sin(a)}" r="${on?5:3}" fill="${on?"#f4f4f4":"#3a3a3a"}" data-i="${i}"/>`; } g.innerHTML=h;
+  let k=0; setInterval(()=>{ if(song) return; g.querySelectorAll("circle").forEach((c,i)=>c.setAttribute("stroke", i===k?"#fff":"none")); k=(k+1)%16; },140); })();
+
+// ---------- Outgoing: each field sends only its latest value, in order ----------
+const pending=new Map();
+function send(line){ pending.delete(line); pending.set(line,line); }
+function setF(t,key,v){ const k="S "+t+" "+key; pending.delete(k); pending.set(k,k+" "+v); }
+let sending=false;
+setInterval(async ()=>{
+  if(!xmit||!pending.size||sending) return;
+  const lines=[...pending.values()]; pending.clear(); sending=true;
+  try{ await xmit(lines.join("\n")+"\n"); }catch(e){ log("send error: "+e.message); }
+  sending=false;
+}, DEVICE ? 70 : 30);
+
+// ---------- Incoming ----------
+function log(m){ const l=$("log"); l.textContent+=m+"\n"; if(l.textContent.length>40000) l.textContent=l.textContent.slice(-30000); l.scrollTop=l.scrollHeight; }
+function onLine(l){
+  if(l.startsWith("STEP ")){ step=parseInt(l.slice(5))||0; drawCursors(); return; }
+  if(l.startsWith("SONG ")){ try{ song=JSON.parse(l.slice(5)); render(); }catch(e){ log("bad SONG"); } return; }
+  if(l.startsWith("SPEC ")){ try{ spec=JSON.parse(l.slice(5)); build(); }catch(e){ log("bad SPEC"); } return; }
+  if(l.startsWith("STAT ")){ try{ const s=JSON.parse(l.slice(5)); $("cpu").textContent=Number(s.cpu).toFixed(1)+"%"; $("cpuBar").style.width=Math.min(100,s.cpu)+"%"; }catch(e){} return; }
+  if(l.startsWith("NETS ")){ try{ nets=JSON.parse(l.slice(5)); renderNets(); }catch(e){} return; }
+  if(l.startsWith("READY")) hello();
+  log(l);
+}
+function hello(){ send("WEB 1"); send("SPEC"); send("GET"); send("NETS"); }
+function setStatus(t,on){ $("status").textContent=t; $("led").classList.toggle("on",!!on); }
+
+// ---------- Wi-Fi mode: the page lives on the device ----------
+async function pollLoop(){
+  let fails=0;
+  for(;;){
+    try{
+      const r=await fetch("/poll",{cache:"no-store"}); if(!r.ok) throw new Error(r.status);
+      (await r.text()).split("\n").forEach(l=>{ l=l.replace(/\r$/,""); if(l) onLine(l); });
+      if(fails>2) hello();                       // came back: ask for everything again
+      fails=0; if(song) setStatus("Connected · Wi-Fi",true);
+    }catch(e){ if(++fails===3) setStatus("Device not reachable",false); }
+    await new Promise(r=>setTimeout(r, fails? 800 : 120));
+  }
+}
+
+// ---------- USB mode (desktop Chrome/Edge; Android Chrome through WebUSB) ----------
+async function serialApi(){
+  if("serial" in navigator) return navigator.serial;
+  if("usb" in navigator){
+    try{ const m=await import("https://unpkg.com/web-serial-polyfill@1.0.15/dist/serial.js"); return m.serial; }catch(e){ log("USB polyfill: "+e.message); }
+  }
+  return null;
+}
+$("bConnect").onclick=async ()=>{
+  const api=await serialApi();
+  if(!api){ alert("This browser cannot reach USB devices.\n\nOn a phone, use Wi-Fi instead: tap the Wi-Fi icon on the EUCLID-8 screen to see the address."); return; }
+  try{
+    port=await api.requestPort();
+    await port.open({baudRate:115200});
+    writer=port.writable.getWriter();
+    xmit=text=>writer.write(new TextEncoder().encode(text));
+    setStatus("Connecting…",false); $("bConnect").disabled=true;
+    readLoop(); hello();
+    setTimeout(()=>{ if(!song) hello(); },1800);           // the board may reboot when the port opens
+    setTimeout(()=>{ if(!song){ setStatus("No answer",false); log("No answer from the device. Is it running EUCLID-8 (not Spotify)?"); } },5000);
+  }catch(e){ setStatus(e.name==="NotFoundError"?"Not connected":"Error: "+e.message,false); }
+};
+async function readLoop(){
+  const dec=new TextDecoder(); let buf="";
+  while(port&&port.readable){
+    const reader=port.readable.getReader();
+    try{ for(;;){ const {value,done}=await reader.read(); if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      let i; while((i=buf.indexOf("\n"))>=0){ const l=buf.slice(0,i).replace(/\r$/,""); buf=buf.slice(i+1); if(l) onLine(l); } } }
+    catch(e){ log("read: "+e.message); }
+    finally{ reader.releaseLock(); }
+    if(!port.readable) break;
+  }
+  setStatus("Disconnected",false); $("bConnect").disabled=false; writer=null; xmit=null;
+}
+
+// ---------- Euclidean (same as the firmware) ----------
+function euclid(n,k,r,i){ if(n<=0||k<=0) return false; if(k>=n) return true; const j=(((i-r)%n)+n)%n; return (j*k)%n<k; }
+function stepOn(t,i){ return i<t.st && (euclid(t.st,t.pu,t.ro,i) !== !!((t.fl>>i)&1)); }
+
+// ---------- Build from SPEC ----------
+const RHY=[["st","Steps",1,16],["pu","Hits",0,16],["ro","Rotate",0,15],["lv","Level",0,100],["tu","Tune",-12,12],["de","Decay",10,100]];
+function field(ti,key,label,min,max){
+  return `<div class="field"><div class="top"><span class="cap">${label}</span><span class="val mono" id="v_${ti}_${key}"></span></div>
+          <input type="range" min="${min}" max="${max}" data-t="${ti}" data-k="${key}" id="s_${ti}_${key}"></div>`;
+}
+function fmt(k,v){ return k==="tu" ? (v>0?"+":"")+v+" st" : k==="de" ? v+"%" : String(v); }
+function fill(inp){ const mn=+inp.min, mx=+inp.max; inp.style.setProperty("--p", (mx>mn ? (inp.value-mn)/(mx-mn)*100 : 0)+"%"); }
+function build(){
+  const box=$("tracks"); box.innerHTML="";
+  spec.t.forEach((tr,ti)=>{
+    const d=document.createElement("div"); d.className="card"; d.id="card"+ti;
+    let snd=""; tr.p.forEach(([name],k)=>{ if(name) snd+=field(ti,"p"+k,name,0,100); });
+    d.innerHTML=`
+     <div class="head"><span class="num mono">0${ti+1}</span><span class="name">${tr.n}</span>
+      <button class="small" data-a="hear" data-t="${ti}">Audition</button><button class="small" data-a="mute" data-t="${ti}" id="m${ti}">Mute</button></div>
+     <div class="ring"><svg width="176" height="176" viewBox="0 0 176 176" id="ring${ti}"></svg></div>
+     <div class="tabs"><button data-tab="rhythm" data-t="${ti}">Rhythm</button><button data-tab="sound" data-t="${ti}">Sound design</button></div>
+     <div class="params" id="pr${ti}">${RHY.map(r=>field(ti,...r)).join("")}</div>
+     <div class="params hidden" id="ps${ti}">${snd}</div>
+     <div class="foot hidden" id="pf${ti}"><button class="small" data-a="reset" data-t="${ti}">Reset voice</button></div>`;
+    box.appendChild(d);
+  });
+  box.querySelectorAll("input[type=range]").forEach(inp=>{
+    inp.addEventListener("pointerdown",()=>dragging=inp.id);
+    inp.addEventListener("input",()=>{
+      const t=+inp.dataset.t, k=inp.dataset.k, v=+inp.value; if(!song) return;
+      const tr=song.t[t];
+      if(/^p\d$/.test(k)) tr.p[+k[1]]=v; else tr[k]=v;
+      if(k==="st"){ if(tr.pu>tr.st) tr.pu=tr.st; tr.ro%=tr.st; tr.fl=0; }
+      if(k==="pu"||k==="ro") tr.fl=0;
+      setF(t,k,v); renderTrack(t);
+    });
+  });
+  box.querySelectorAll("button[data-a]").forEach(b=>b.onclick=()=>{
+    const t=+b.dataset.t;
+    if(b.dataset.a==="hear") send("A "+t);
+    if(b.dataset.a==="mute"){ song.t[t].mu=song.t[t].mu?0:1; setF(t,"mu",song.t[t].mu); renderTrack(t); }
+    if(b.dataset.a==="reset") send("R "+t);
+  });
+  box.querySelectorAll("button[data-tab]").forEach(b=>b.onclick=()=>{ tab[+b.dataset.t]=b.dataset.tab; showTab(+b.dataset.t); });
+  for(let i=0;i<spec.t.length;i++) showTab(i);
+  $("hero").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("bSave").disabled=$("bLoad").disabled=false;
+  if(song) render();
+}
+function showTab(t){
+  const s=tab[t]==="sound";
+  $("pr"+t).classList.toggle("hidden",s); $("ps"+t).classList.toggle("hidden",!s); $("pf"+t).classList.toggle("hidden",!s);
+  document.querySelectorAll(`#card${t} .tabs button`).forEach(b=>b.classList.toggle("sel",b.dataset.tab===tab[t]));
+}
+
+// ---------- Render ----------
+function setSlider(id,v,txt){ const s=$("s_"+id); if(s){ if(dragging!==s.id) s.value=v; fill(s); } const l=$("v_"+id); if(l) l.textContent=txt; }
+function renderTrack(ti){
+  if(!spec||!song) return;
+  const t=song.t[ti];
+  $("s_"+ti+"_pu").max=t.st; $("s_"+ti+"_ro").max=Math.max(0,t.st-1);
+  RHY.forEach(([k])=>setSlider(ti+"_"+k,t[k],fmt(k,t[k])));
+  spec.t[ti].p.forEach(([name],k)=>{ if(name) setSlider(ti+"_p"+k,t.p[k],t.p[k]); });
+  $("m"+ti).classList.toggle("active",!!t.mu);
+  $("card"+ti).classList.toggle("muted",!!t.mu);
+  drawRing(ti);
+}
+const PLAY_ICON='<svg width="18" height="18" viewBox="0 0 18 18"><path d="M5 3.2v11.6c0 .6.7 1 1.2.6l8.6-5.8c.4-.3.4-1 0-1.3L6.2 2.6C5.7 2.3 5 2.6 5 3.2z"/></svg>';
+const STOP_ICON='<svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2"/></svg>';
+function render(){
+  if(!song||!spec) return;
+  setStatus("Connected",true);
+  [["bpm",song.bpm,song.bpm+" BPM"],["swing",song.swing,song.swing+"%"],["vol",song.vol,song.muted?"Muted":song.vol+"%"]].forEach(([id,v,txt])=>{
+    const s=$(id); if(dragging!==id) s.value=v; fill(s); $("v"+id[0].toUpperCase()+id.slice(1)).textContent=txt; });
+  $("bMute").classList.toggle("active",!!song.muted);
+  $("bPlay").innerHTML=song.play?STOP_ICON:PLAY_ICON;
+  song.t.forEach((_,i)=>renderTrack(i));
+}
+function drawRing(ti){
+  const t=song.t[ti], svg=$("ring"+ti), c=88, R=70;
+  const pos=song.play&&step?(step-1)%t.st:-1;
+  let h=`<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#1d1d1d" stroke-width="1"/>`;
+  // spokes from the centre to each hit: makes the geometry of the pattern visible
+  let poly=[];
+  for(let i=0;i<t.st;i++){ if(stepOn(t,i)){ const a=-Math.PI/2+i*2*Math.PI/t.st; poly.push((c+R*Math.cos(a)).toFixed(1)+","+(c+R*Math.sin(a)).toFixed(1)); } }
+  if(poly.length>2) h+=`<polygon points="${poly.join(" ")}" fill="rgba(255,255,255,.035)" stroke="#2e2e2e" stroke-width="1"/>`;
+  for(let i=0;i<t.st;i++){
+    const a=-Math.PI/2+i*2*Math.PI/t.st, x=c+R*Math.cos(a), y=c+R*Math.sin(a);
+    const on=stepOn(t,i), cur=i===pos, hand=(t.fl>>i)&1, r=t.st>12?7.5:9;
+    if(cur) h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r+5}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.2"/>`;
+    const f=on?(cur?"#ffffff":"#d4d4d4"):(cur?"#555":"#1f1f1f");
+    h+=`<circle class="dot" data-i="${i}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${f}" stroke="${hand?"#8a8a8a":on?"none":"#2a2a2a"}" stroke-width="${hand?2:1}" ${hand?'stroke-dasharray="2 2"':""}/>`;
+  }
+  h+=`<text x="${c}" y="${c+2}" text-anchor="middle" fill="#f4f4f4" font-size="26" font-weight="600" font-family="Cascadia Mono,Consolas,monospace">${t.pu}<tspan fill="#5a5a5a">/${t.st}</tspan></text>`;
+  h+=`<text x="${c}" y="${c+22}" text-anchor="middle" fill="#6b6b6b" font-size="10" letter-spacing="1.6">ROT ${t.ro}</text>`;
+  svg.innerHTML=h;
+  svg.querySelectorAll(".dot").forEach(d=>d.onclick=()=>{ const i=+d.dataset.i; t.fl^=(1<<i); setF(ti,"fl",t.fl); drawRing(ti); });
+}
+let cursorQueued=false;
+function drawCursors(){ if(cursorQueued||!song||!spec) return; cursorQueued=true; requestAnimationFrame(()=>{ cursorQueued=false; song.t.forEach((_,i)=>drawRing(i)); }); }
+
+// ---------- Transport ----------
+function togglePlay(){ if(!song) return; song.play=song.play?0:1; setF(-1,"play",song.play); render(); }
+$("bPlay").onclick=togglePlay;
+document.addEventListener("keydown",e=>{ if(e.code==="Space" && e.target.tagName!=="INPUT"){ e.preventDefault(); togglePlay(); } });
+$("bpm").oninput=e=>{ song.bpm=+e.target.value; setF(-1,"bpm",song.bpm); render(); };
+$("swing").oninput=e=>{ song.swing=+e.target.value; setF(-1,"swing",song.swing); render(); };
+$("vol").oninput=e=>{ song.vol=+e.target.value; song.muted=0; setF(-1,"vol",song.vol); setF(-1,"muted",0); render(); };
+["bpm","swing","vol"].forEach(id=>$(id).addEventListener("pointerdown",()=>dragging=id));
+window.addEventListener("pointerup",()=>{ dragging=null; });
+window.addEventListener("pointercancel",()=>{ dragging=null; });
+$("bMute").onclick=()=>{ song.muted=song.muted?0:1; setF(-1,"muted",song.muted); render(); };
+$("bLog").onclick=()=>$("log").classList.toggle("hidden");
+
+// ---------- Presets as files ----------
+$("bSave").onclick=()=>{
+  const name=(prompt("Preset name:","my-groove")||"").trim(); if(!name) return;
+  const data={type:"euclid-8-preset",v:song.v,bpm:song.bpm,swing:song.swing,
+    tracks:song.t.map((t,i)=>({name:spec.t[i].n,st:t.st,pu:t.pu,ro:t.ro,lv:t.lv,tu:t.tu,de:t.de,mu:t.mu,fl:t.fl,p:t.p}))};
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:"application/json"}));
+  a.download=name.replace(/[^\w\- ]/g,"_")+".json"; a.click();
+};
+$("bLoad").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  try{
+    const d=JSON.parse(await f.text());
+    if(d.type!=="euclid-8-preset"||!Array.isArray(d.tracks)) throw new Error("this is not an EUCLID-8 preset");
+    setF(-1,"bpm",d.bpm); setF(-1,"swing",d.swing);
+    d.tracks.slice(0,8).forEach((t,i)=>{
+      ["st","pu","ro","lv","tu","de","mu"].forEach(k=>setF(i,k,t[k]));
+      setF(i,"fl",t.fl|0);
+      (t.p||[]).slice(0,6).forEach((v,k)=>setF(i,"p"+k,v));
+    });
+    setTimeout(()=>send("GET"),400);
+    log("Preset imported: "+f.name);
+  }catch(err){ alert("Could not import: "+err.message); }
+};
+// ---------- Wi-Fi settings ----------
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function renderNets(){
+  if(!nets) return;
+  $("wNow").innerHTML =
+    `<div class="row"><span>Device network</span><b>${nets.now?esc(nets.now):"—"}</b></div>`+
+    `<div class="row"><span>Address there</span><b class="mono">${nets.ip?esc(nets.ip):"not joined"}</b></div>`+
+    `<div class="row"><span>Its own network</span><b class="mono">${esc(nets.ap)} · ${esc(nets.apUrl)}</b></div>`;
+  const all=(nets.fixed?[{s:nets.fixed,fixed:1}]:[]).concat(nets.saved.map(s=>({s})));
+  $("wList").innerHTML = all.length ? all.map(n=>`<div class="netrow"><span>${esc(n.s)}${n.s===nets.now?' <span class="cap" style="margin-left:6px">connected</span>':""}</span>`+
+    (n.fixed?`<span class="hint">built in</span>`:`<button class="small" data-del="${esc(n.s)}">Remove</button>`)+`</div>`).join("") : `<span class="hint">None yet.</span>`;
+  $("wList").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>send("WIFIDEL "+b.dataset.del));
+  $("bWifiAdd").textContent = nets.saved.length>=nets.max ? "Save (replaces the oldest)" : "Save network";
+}
+$("bWifi").onclick=()=>{ if(xmit) send("NETS"); renderNets(); $("dWifi").showModal(); };
+$("bWifiClose").onclick=()=>$("dWifi").close();
+$("bWifiAdd").onclick=()=>{
+  const s=$("wSsid").value.trim(), p=$("wPass").value;
+  if(!xmit){ alert("Connect the device first."); return; }
+  if(!s){ $("wSsid").focus(); return; }
+  if(/[\t\n]/.test(s+p)){ alert("Tabs and line breaks are not allowed."); return; }
+  if(p && p.length<8){ alert("Wi-Fi passwords have at least 8 characters."); return; }
+  send("WIFIADD "+s+"\t"+p);
+  $("wPass").value=""; $("wSsid").value="";
+};
+
+// ---------- Start ----------
+if(DEVICE){
+  xmit=text=>fetch("/cmd",{method:"POST",headers:{"Content-Type":"text/plain"},body:text});
+  $("bConnect").classList.add("hidden");
+  document.querySelector(".hero h2").textContent="Connecting…";
+  document.querySelector(".hero p").textContent="Talking to your EUCLID-8 over Wi-Fi.";
+  document.querySelector(".steps").classList.add("hidden"); $("heroNote").classList.add("hidden");
+  setStatus("Connecting…",false);
+  hello(); pollLoop();
+}
+</script>
+</body>
+</html>

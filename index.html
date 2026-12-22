@@ -7,15 +7,17 @@
 <style>
  body{font-family:system-ui,Arial,sans-serif;max-width:760px;margin:30px auto;padding:0 16px;color:#111}
  h1{font-size:20px} button{border:0;border-radius:20px;padding:10px 18px;font-size:15px;cursor:pointer;margin:6px 6px 6px 0}
- .g{background:#1db954;color:#fff}.b{background:#2b6cff;color:#fff}.y{background:#e8a500;color:#fff}
+ .g{background:#1db954;color:#fff}.b{background:#2b6cff;color:#fff}.y{background:#e8a500;color:#fff}.k{background:#333;color:#fff}
  .box{background:#f4f4f4;border-radius:8px;padding:14px;margin:12px 0}
+ label{display:block;margin:6px 0}
  #log{white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#111;color:#0f0;padding:12px;border-radius:8px;height:260px;overflow:auto}
  small{color:#555}
 </style>
 </head>
 <body>
 <h1>ESP32-C5-Touch-LCD-3.5 — respaldo y grabado (sin instalar nada)</h1>
-<p><small>Usa Edge o Chrome. Conecta la placa por USB. No necesitas tocar ningun boton de la placa.</small></p>
+<p><small>Usa Edge o Chrome. Conecta la placa por USB. La placa tiene dos ranuras:
+<b>1 = Spotify</b> y <b>2 = Caja de ritmos</b>. Grabar una no toca la otra ni lo guardado.</small></p>
 
 <div class="box">
  <b>Paso A — Conectar</b><br>
@@ -24,20 +26,27 @@
 </div>
 
 <div class="box">
- <b>Paso B — RESPALDAR primero</b> (guarda el firmware actual, el reloj).<br>
+ <b>Respaldo</b> (opcional; guarda todo lo que tiene la placa).<br>
  Tamano: <select id="size">
    <option value="4">4 MB</option><option value="8">8 MB</option>
    <option value="16">16 MB</option><option value="32" selected>32 MB (completo)</option>
  </select>
- <button class="y" onclick="backup()">Descargar respaldo</button><br>
- <small>Se baja un archivo backup.bin a tu carpeta Descargas. Guardalo bien.</small>
+ <button class="y" onclick="backup()">Descargar respaldo</button>
 </div>
 
 <div class="box">
- <b>Paso C — GRABAR el nuevo firmware</b><br>
- Elige <code>actualizacion.bin</code> (conserva lo guardado en la placa) o <code>factory.bin</code> (primera vez, borra lo guardado):
+ <b>Paso B — Grabar</b><br>
+ <label><input type="radio" name="what" value="ritmos" checked> <b>Caja de ritmos</b> → ranura 2 (<code>ritmos.bin</code>) y arranca en ella</label>
+ <label><input type="radio" name="what" value="spotify"> <b>Spotify</b> → ranura 1 (<code>actualizacion.bin</code>) y arranca en ella</label>
+ <label><input type="radio" name="what" value="factory"> <b>factory.bin</b> completo (borra lo guardado, incluido el token de Spotify)</label>
  <input type="file" id="file" accept=".bin"><br>
  <button class="g" onclick="flash()">Grabar archivo</button>
+</div>
+
+<div class="box">
+ <b>Solo cambiar de aplicacion</b> (sin grabar nada mas):<br>
+ <button class="k" onclick="boot(0)">Arrancar Spotify</button>
+ <button class="k" onclick="boot(1)">Arrancar caja de ritmos</button>
 </div>
 
 <div id="log"></div>
@@ -48,6 +57,7 @@ const logEl = document.getElementById('log');
 const log = (m)=>{logEl.textContent += m + "\n"; logEl.scrollTop = logEl.scrollHeight;};
 const term = { clean(){}, write(d){logEl.textContent += d; logEl.scrollTop=logEl.scrollHeight;}, writeLine(d){log(d);} };
 let esp=null, transport=null;
+const hex = (n)=>"0x"+n.toString(16);
 
 window.connect = async ()=>{
   try{
@@ -63,40 +73,83 @@ window.connect = async ()=>{
 window.backup = async ()=>{
   if(!esp){ alert("Conecta primero"); return; }
   try{
-    const sel = document.getElementById('size').value;
-    const size = parseInt(sel)*1024*1024;
+    const size = parseInt(document.getElementById('size').value)*1024*1024;
     log("Leyendo "+(size/1048576)+" MB ... (tarda unos minutos)");
     let last = -5;
     const data = await esp.readFlash(0, size, (pkt,done,total)=>{ const pc=Math.floor(done/total*100); if(pc>=last+5){ last=pc; log("  "+pc+"%"); } });
     if(data.length !== size) throw new Error("respaldo incompleto: "+data.length+" de "+size+" bytes");
-    const blob = new Blob([data], {type:"application/octet-stream"});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download="backup.bin"; a.click();
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data],{type:"application/octet-stream"})); a.download="backup.bin"; a.click();
     log("Respaldo listo: backup.bin");
   }catch(e){ log("Error en respaldo: " + e.message); }
 };
 
+// Lee la tabla de particiones que de verdad tiene la placa (0x8000)
+async function readTable(){
+  const d = await esp.readFlash(0x8000, 0xC00);
+  const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+  const parts = [];
+  for(let o=0; o+32<=d.length; o+=32){
+    if(d[o]!==0xAA || d[o+1]!==0x50) break;
+    let label=""; for(let i=12;i<28 && d[o+i];i++) label+=String.fromCharCode(d[o+i]);
+    parts.push({type:d[o+2], sub:d[o+3], offset:dv.getUint32(o+4,true), size:dv.getUint32(o+8,true), label});
+  }
+  const slot = (s)=>parts.find(p=>p.type===0 && p.sub===0x10+s);
+  const ota = parts.find(p=>p.type===1 && p.sub===0);
+  if(!slot(0) || !slot(1) || !ota) throw new Error("la placa no tiene dos ranuras (tabla: "+parts.map(p=>p.label).join(", ")+")");
+  return {slot, ota};
+}
+// Registro de arranque (otadata): la ranura s arranca con el numero de secuencia s+1
+function crc32le(bytes){ let c=0; for(const b of bytes){ c^=b; for(let k=0;k<8;k++) c = c&1 ? (c>>>1)^0xEDB88320 : c>>>1; } return (~c)>>>0; }
+function otadata(s, size){
+  const b = new Uint8Array(size).fill(0xFF), dv = new DataView(b.buffer), seq = s+1;
+  dv.setUint32(0, seq, true);
+  dv.setUint32(28, crc32le(new Uint8Array(new Uint32Array([seq]).buffer)), true);
+  return b;
+}
+async function write(files){
+  await esp.writeFlash({
+    fileArray: files, flashSize:"keep", flashMode:"keep", flashFreq:"keep", eraseAll:false, compress:true,
+    reportProgress:(i,w,t)=>{ if(w%(128*1024)<4096) log("  "+Math.round(w/t*100)+"%"); }
+  });
+}
+
 window.flash = async ()=>{
   if(!esp){ alert("Conecta primero"); return; }
   const f = document.getElementById('file').files[0];
-  if(!f){ alert("Elige factory.bin"); return; }
+  if(!f){ alert("Elige el archivo .bin"); return; }
+  const what = document.querySelector('input[name=what]:checked').value;
   try{
-    const buf = await f.arrayBuffer();
-    const u8=new Uint8Array(buf);
+    const u8 = new Uint8Array(await f.arrayBuffer());
     // App: imagen 0xE9 para chip 23 (C5) con descriptor 0xABCD5432 en el byte 32
     const esApp = u8[0]===0xE9 && u8[12]===23 && u8[32]===0x32 && u8[33]===0x54 && u8[34]===0xCD && u8[35]===0xAB;
-    // Factory: bootloader en 0x2000 y app en 0x10000. Se exige relleno al inicio para no confundirlo con un respaldo ajeno
-    const esFactory = u8[0]===0xFF && u8[0x2000]===0xE9 && u8[0x10000]===0xE9;
-    if(!esApp && !esFactory){ log("Este archivo no es valido para la C5. No se grabo nada."); return; }
-    const address = esApp ? 0x10000 : 0;
-    log("Grabando "+u8.length+" bytes en 0x"+address.toString(16)+" ...");
-    await esp.writeFlash({
-      fileArray:[{ data: u8, address }],
-      flashSize:"keep", flashMode:"keep", flashFreq:"keep",
-      eraseAll:false, compress:true,
-      reportProgress:(i,w,t)=>{ if(w%(128*1024)<4096) log("  "+Math.round(w/t*100)+"%"); }
-    });
+    if(what==="factory"){
+      const esFactory = u8[0]===0xFF && u8[0x2000]===0xE9 && u8[0x10000]===0xE9;
+      if(!esFactory){ log("Ese archivo no es un factory.bin. No se grabo nada."); return; }
+      log("Grabando factory.bin completo ("+u8.length+" bytes) ...");
+      await write([{data:u8, address:0}]);
+    } else {
+      if(!esApp){ log("Ese archivo no es una aplicacion para la C5. No se grabo nada."); return; }
+      const s = what==="ritmos" ? 1 : 0, name = f.name.toLowerCase();
+      if(s===1 && !name.includes("ritmo")){ log("Para la ranura 2 elige ritmos.bin (elegiste "+f.name+"). No se grabo nada."); return; }
+      if(s===0 && name.includes("ritmo")){ log("ritmos.bin va en la ranura 2, no en la de Spotify. No se grabo nada."); return; }
+      if(s===0 && name.includes("factory")){ log("Para la ranura 1 elige actualizacion.bin. No se grabo nada."); return; }
+      const t = await readTable(), slot = t.slot(s);
+      if(u8.length > slot.size){ log("El archivo ("+u8.length+") no cabe en la ranura ("+slot.size+"). No se grabo nada."); return; }
+      log("Ranura "+(s+1)+" ("+slot.label+") en "+hex(slot.offset)+", arranque en "+hex(t.ota.offset));
+      log("Grabando "+u8.length+" bytes ...");
+      await write([{data:u8, address:slot.offset}, {data:otadata(s, t.ota.size), address:t.ota.offset}]);
+    }
     log("LISTO. Desconecta y reconecta la placa para arrancar.");
   }catch(e){ log("Error al grabar: " + e.message); }
+};
+
+window.boot = async (s)=>{
+  if(!esp){ alert("Conecta primero"); return; }
+  try{
+    const t = await readTable();
+    await write([{data:otadata(s, t.ota.size), address:t.ota.offset}]);
+    log("Listo: arrancara "+(s? "la caja de ritmos":"Spotify")+". Desconecta y reconecta la placa.");
+  }catch(e){ log("Error: " + e.message); }
 };
 </script>
 </body>
